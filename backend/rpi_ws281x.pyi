@@ -3,7 +3,7 @@ from typing import Any
 
 # noinspection PyPep8Naming
 class ws:
-    WS2811_STRIP_RGB: int
+    SK6812_STRIP_BGRW: int
 
 
 class PixelStrip:

@@ -1,6 +1,7 @@
 import math
 import queue
 import random
+import struct
 import threading
 import time
 import traceback
@@ -18,12 +19,54 @@ class _ScriptException(Exception):
         self.exception = exception
 
 
+class RGBStrip:
+    """
+    Drive RGB LEDs as if they were 3/4 as many RGBW LEDs
+
+    rpi_ws281x always spends four colours' worth of time on each LED, so this avoids sending a blank fourth colour.
+    """
+
+    def __init__(self, led_count: int, pin: int):
+        self.size = led_count
+        rgbw_count = -(-led_count * 3 // 4)
+        self.__buffer = bytearray(rgbw_count * 4)
+        self.__strip = rpi_ws281x.PixelStrip(rgbw_count, pin, strip_type=rpi_ws281x.ws.SK6812_STRIP_BGRW)
+
+    def begin(self):
+        self.__strip.begin()
+
+    def __setitem__(self, index: int, colour: int):
+        self.__buffer[index * 3:index * 3 + 3] = colour.to_bytes(3, 'big')
+
+    def set_all(self, result) -> bool:
+        """Set LEDs from R, G, B rows, or return False if they need checking individually"""
+        try:
+            colours = numpy.asarray(result)
+        except ValueError:
+            return False
+
+        if colours.dtype.kind not in 'biuf' or colours.ndim != 2 or colours.shape[1] != 3:
+            return False
+        if not ((colours >= 0) & (colours <= 255)).all():
+            return False
+
+        packed = colours.astype(numpy.uint8).tobytes()
+        self.__buffer[:len(packed)] = packed
+        return True
+
+    def show(self):
+        # Little-endian words match the byte order of SK6812_STRIP_BGRW
+        for index, (word,) in enumerate(struct.iter_unpack('<I', self.__buffer)):
+            self.__strip.setPixelColor(index, word)
+        self.__strip.show()
+
+
 class LEDThread(threading.Thread):
     def __init__(
             self,
             *,
             error_callback: typing.Callable[[typing.Any, str, int | None, str | None], typing.Any],
-            led_strip: rpi_ws281x.PixelStrip,
+            led_strip: RGBStrip,
             external_globals: dict[str, typing.Callable] | None = None,
     ):
         super().__init__()
@@ -174,7 +217,7 @@ class LEDThread(threading.Thread):
                 'type': type,
                 'zip': zip,
             },
-            'max_leds': self.__led_strip.numPixels(),
+            'max_leds': self.__led_strip.size,
             't': 0.0,
         }
 
@@ -203,8 +246,8 @@ class LEDThread(threading.Thread):
             })
 
     def __turn_off(self):
-        for led_index in range(self.__led_strip.numPixels()):
-            self.__led_strip.setPixelColor(led_index, 0)
+        for led_index in range(self.__led_strip.size):
+            self.__led_strip[led_index] = 0
         self.__led_strip.show()
         self.calls = 0
 
@@ -260,28 +303,29 @@ class LEDThread(threading.Thread):
                     if size > self.__led_strip.size:
                         raise ValueError(f"'result' ({size}) is bigger than number of LEDs ({self.__led_strip.size})")
 
-                    for led_index, led in enumerate(result):
-                        try:
-                            led_len = len(led)
-                        except TypeError:
-                            raise TypeError("Each element of 'result' must be an iterable (e.g. list or tuple)")
+                    if not self.__led_strip.set_all(result):
+                        for led_index, led in enumerate(result):
+                            try:
+                                led_len = len(led)
+                            except TypeError:
+                                raise TypeError("Each element of 'result' must be an iterable (e.g. list or tuple)")
 
-                        if led_len != 3:
-                            raise ValueError("Each element of 'result' must contain 3 values")
+                            if led_len != 3:
+                                raise ValueError("Each element of 'result' must contain 3 values")
 
-                        try:
-                            led_int = tuple(int(colour) for colour in led)
-                        except (TypeError, ValueError):
-                            led_int = None
+                            try:
+                                led_int = tuple(int(colour) for colour in led)
+                            except (TypeError, ValueError):
+                                led_int = None
 
-                        if led_int is None or any(colour < 0 or colour > 255 for colour in led):
-                            raise ValueError('Each R, G, B value must be between 0 and 255')
+                            if led_int is None or any(colour < 0 or colour > 255 for colour in led):
+                                raise ValueError('Each R, G, B value must be between 0 and 255')
 
-                        self.__led_strip[led_index] = (
-                                ((led_int[0] & 0xff) << 16) |
-                                ((led_int[1] & 0xff) << 8) |
-                                ((led_int[2] & 0xff) << 0)
-                        )
+                            self.__led_strip[led_index] = (
+                                    ((led_int[0] & 0xff) << 16) |
+                                    ((led_int[1] & 0xff) << 8) |
+                                    ((led_int[2] & 0xff) << 0)
+                            )
                     self.__led_strip.show()
             except BaseException as exception:
                 self.__turn_off()

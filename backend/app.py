@@ -18,7 +18,6 @@ import websockets
 
 import ledthread
 import plugins.teams
-import rpi_ws281x
 
 CONFIG_ENV_VAR = 'XMAS_LIGHTS_CONFIG'
 UNIX_SOCKET_PATH = '/tmp/xmas-lights.ws.sock'
@@ -342,7 +341,7 @@ async def main(config: AppConfig):
             line_number,
             mark_message,
         ),
-        led_strip=rpi_ws281x.PixelStrip(config.led_count, 18, strip_type=rpi_ws281x.ws.WS2811_STRIP_RGB),
+        led_strip=ledthread.RGBStrip(config.led_count, 18),
         external_globals=external_globals,
     )
 
