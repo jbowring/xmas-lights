@@ -156,7 +156,6 @@ export default class App extends React.Component {
                     '	255 * (1 - (((t / 0.03) + led_index) % max_leds) / max_leds),',
                     '] for led_index in range(max_leds)]',
                 ].join('\n'),
-                active: false,
             },
         });
     }

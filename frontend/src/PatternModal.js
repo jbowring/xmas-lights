@@ -174,11 +174,11 @@ export default class PatternModal extends React.Component {
 
     submit = (submitCallback) => {
         if(this.form.current.checkValidity()) {
+            // Leave out `active`: other users can start or stop patterns while this dialog is open
             submitCallback({
                 id: this.state.currentPattern.id,
                 name: this.editPatternName.current.value,
                 author: this.editPatternAuthor.current.value,
-                active: this.state.currentPattern.active,
                 script: this.editPatternScript.current.getValue().split(/^/m).map(line =>
                     this.editPatternScript.current.getModel().normalizeIndentation(line)
                 ).join(''),

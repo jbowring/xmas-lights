@@ -130,6 +130,7 @@ def update_pattern(request, led_thread):
         'author': str,
         'script': str,
     }
+    required_keys = ('name', 'author', 'script')
 
     def key_valid(post_data, key, key_type):
         return key in post_data and isinstance(post_data[key], key_type)
@@ -142,9 +143,9 @@ def update_pattern(request, led_thread):
     patterns = data['patterns']
 
     # allow partial update if pattern_id already exists
-    if pattern_id in patterns or all(key_valid(request, key, key_type) for key, key_type in json_keys.items()):
+    if pattern_id in patterns or all(key_valid(request, key, json_keys[key]) for key in required_keys):
         if pattern_id not in patterns:
-            patterns[pattern_id] = {}
+            patterns[pattern_id] = {'active': False}
         pattern = patterns[pattern_id]
 
         update = pattern.get('active', False) or request.get('active', False)
